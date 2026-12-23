@@ -88,7 +88,10 @@ const NewsEventDetail = () => {
   const formatDate = (dateString) => {
     if (!dateString) return 'Date TBA'
     const options = { year: 'numeric', month: 'long', day: 'numeric' }
-    return new Date(dateString).toLocaleDateString(undefined, options)
+    // The API sends dd-mm-yyyy (e.g. 15-10-2026), which new Date() cannot parse.
+    const m = String(dateString).match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/)
+    const d = m ? new Date(+m[3], +m[2] - 1, +m[1]) : new Date(dateString)
+    return isNaN(d) ? String(dateString) : d.toLocaleDateString(undefined, options)
   }
 
   if (loading) {
@@ -155,10 +158,10 @@ const NewsEventDetail = () => {
                   <div className="flex items-center gap-2">
                     <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
                       <span className="text-sm font-bold">
-                        {item.author ? item.author.charAt(0) : 'S'}
+                        {item.author ? item.author.charAt(0) : 'D'}
                       </span>
                     </div>
-                    <span>{item.author || 'StarTech Team'}</span>
+                    <span>{item.author || 'Datech Team'}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Calendar size={18} />
@@ -169,12 +172,15 @@ const NewsEventDetail = () => {
                 <>
                   <div className="flex items-center gap-2">
                     <Calendar size={18} />
-                    <span>{formatDate(item.date)}</span>
+                    {/* API sends the full range, e.g. "November 23, 2026 9:30 AM - November 25, 2026 6:30 PM" */}
+                    <span>{item.formatted_event_date || formatDate(item.date)}</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <MapPin size={18} />
-                    <span>{item.location || 'Online Event'}</span>
-                  </div>
+                  {item.location && (
+                    <div className="flex items-center gap-2">
+                      <MapPin size={18} />
+                      <span>{item.location}</span>
+                    </div>
+                  )}
                 </>
               )}
             </div>

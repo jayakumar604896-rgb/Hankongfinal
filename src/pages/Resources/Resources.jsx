@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Search,
   Download,
@@ -44,6 +44,10 @@ export default function AssetLibrary() {
   const [selectedAssets, setSelectedAssets] = useState([]);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [bulkDownloading, setBulkDownloading] = useState(false);
+  // Ids of assets being downloaded right now: shows a spinner and blocks repeat clicks.
+  const [downloadingIds, setDownloadingIds] = useState([]);
+  const downloadingRef = useRef(new Set());
+  const isDownloading = (id) => downloadingIds.includes(String(id));
 
   useEffect(() => {
     const loadFilters = async () => {
@@ -103,9 +107,16 @@ export default function AssetLibrary() {
     setPagination(prev => ({ ...prev, current_page: 1 }));
   };
 
+  // Resource title, used as the downloaded file's name.
+  const titleOf = (id) => assets.find((a) => String(a.id) === String(id))?.title;
+
   const performDownload = async (id) => {
+    const key = String(id);
+    if (downloadingRef.current.has(key)) return; // already downloading: ignore repeat clicks
+    downloadingRef.current.add(key);
+    setDownloadingIds(Array.from(downloadingRef.current));
     try {
-      const success = await assetAPI.downloadAsset(id);
+      const success = await assetAPI.downloadAsset(id, titleOf(id));
       if (success) {
         console.log('Download started successfully');
       }
@@ -117,6 +128,9 @@ export default function AssetLibrary() {
       } else {
         alert("Failed to download. Please try again.");
       }
+    } finally {
+      downloadingRef.current.delete(key);
+      setDownloadingIds(Array.from(downloadingRef.current));
     }
   };
 
@@ -176,7 +190,7 @@ export default function AssetLibrary() {
     try {
       for (const id of selectedAssets) {
         try {
-          await assetAPI.downloadAssetSequential(id);
+          await assetAPI.downloadAssetSequential(id, titleOf(id));
           successCount++;
           await new Promise(resolve => setTimeout(resolve, 800));
         } catch (err) {
@@ -447,10 +461,15 @@ export default function AssetLibrary() {
                       </button>
                       <button
                         onClick={(e) => handleDownload(item.id, e)}
-                        className="p-1 hover:text-teal-600 transition-colors"
-                        title={isSelectMode ? "Select for bulk download" : "Download"}
+                        disabled={!isSelectMode && isDownloading(item.id)}
+                        className="p-1 hover:text-teal-600 transition-colors disabled:cursor-wait"
+                        title={isSelectMode ? "Select for bulk download" : isDownloading(item.id) ? "Downloading..." : "Download"}
                       >
-                        <Download size={18} />
+                        {!isSelectMode && isDownloading(item.id) ? (
+                          <div className="animate-spin rounded-full h-[18px] w-[18px] border-2 border-teal-600 border-t-transparent"></div>
+                        ) : (
+                          <Download size={18} />
+                        )}
                       </button>
                     </div>
                   </div>
@@ -557,13 +576,22 @@ export default function AssetLibrary() {
               )}
               <div className="flex gap-3">
                 <button
-                  onClick={() => {
+                  onClick={async () => {
+                    // Keep the popup open with a spinner until the file is saved.
+                    await handleDownload(previewAsset.id);
                     closePreview();
-                    handleDownload(previewAsset.id);
                   }}
-                  className="flex-1 bg-teal-600 text-white px-4 py-2 rounded-lg hover:bg-teal-700 transition-colors"
+                  disabled={isDownloading(previewAsset.id)}
+                  className="flex-1 flex items-center justify-center gap-2 bg-teal-600 text-white px-4 py-2 rounded-lg hover:bg-teal-700 transition-colors disabled:opacity-70 disabled:cursor-wait"
                 >
-                  Download
+                  {isDownloading(previewAsset.id) ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
+                      <span>Downloading...</span>
+                    </>
+                  ) : (
+                    "Download"
+                  )}
                 </button>
                 <button
                   onClick={closePreview}

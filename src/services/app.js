@@ -13,6 +13,9 @@ const apiRequest = async (endpoint, options = {}) => {
   const token = getToken();
   const headers = {
     'Content-Type': 'application/json',
+    // Without this, Laravel answers validation errors with a 302 redirect instead of JSON,
+    // which the browser blocks and reports as "Failed to fetch".
+    Accept: 'application/json',
     ...(token && { Authorization: `Bearer ${token}` }),
     ...options.headers,
   };
@@ -132,6 +135,8 @@ export const authAPI = {
         name,
         email,
         password,
+        // Backend rule is 'confirmed'; the Signup form already checks both fields match.
+        password_confirmation: password,
         key: API_KEY
       }),
     });
@@ -166,6 +171,51 @@ export const authAPI = {
   getMe: async () => {
     return apiRequest('/me');
   },
+};
+
+// ================= DOWNLOAD FILE NAME =================
+// The browser cannot read the server's Content-Disposition header (CORS does not expose it),
+// so the file is named after the resource title, with the extension from the file type.
+const EXT_BY_TYPE = {
+  'application/pdf': '.pdf',
+  'application/zip': '.zip',
+  'application/x-zip-compressed': '.zip',
+  'application/msword': '.doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+  'application/vnd.ms-excel': '.xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+  'application/vnd.ms-powerpoint': '.ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/gif': '.gif',
+  'image/webp': '.webp',
+  'video/mp4': '.mp4',
+};
+
+const buildFileName = (response, id, title) => {
+  // Use the server's name if the header is readable (e.g. if CORS exposes it later).
+  const disposition = response.headers.get('Content-Disposition');
+  const match = disposition && disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';\n]+)/i);
+  if (match && match[1]) return decodeURIComponent(match[1].trim());
+
+  const type = (response.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+  const ext = EXT_BY_TYPE[type] || (type.startsWith('image/') ? '.jpg' : type.startsWith('video/') ? '.mp4' : '.pdf');
+  // Remove characters Windows does not allow in file names.
+  const base = String(title || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 150);
+  return (base || `asset_${id}`) + ext;
+};
+
+const saveResponseAsFile = async (response, id, title) => {
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = buildFileName(response, id, title);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
 };
 
 // ================= ASSET API =================
@@ -223,7 +273,7 @@ export const assetAPI = {
       throw error;
     }
   },
-  downloadAsset: async (id) => {
+  downloadAsset: async (id, title) => {
     const token = getToken();
 
     if (!token) {
@@ -248,15 +298,7 @@ export const assetAPI = {
             throw new Error(`Download failed: ${response.status}`);
         }
 
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `asset_${id}`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        window.URL.revokeObjectURL(url);
+        await saveResponseAsFile(response, id, title);
 
         return true; // Return true for success, not the URL
     } catch (error) {
@@ -294,7 +336,7 @@ export const assetAPI = {
   },
 
   // ✅ Sequential download with history recording
-  downloadAssetSequential: async (id) => {
+  downloadAssetSequential: async (id, title) => {
     const token = getToken();
 
     // ✅ Just throw error, let React component handle navigation
@@ -323,39 +365,7 @@ export const assetAPI = {
       throw new Error(`Download failed: ${response.status}`);
     }
 
-    const blob = await response.blob();
-    const contentDisposition = response.headers.get('Content-Disposition');
-    let filename = `asset_${id}`;
-
-    const contentType = response.headers.get('Content-Type');
-    let extension = '.pdf';
-
-    if (contentType) {
-      if (contentType.includes('pdf')) extension = '.pdf';
-      else if (contentType.includes('zip')) extension = '.zip';
-      else if (contentType.includes('image')) extension = '.jpg';
-      else if (contentType.includes('video')) extension = '.mp4';
-    }
-
-    if (contentDisposition) {
-      const match = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
-      if (match && match[1]) {
-        filename = match[1].replace(/['"]/g, '');
-      } else {
-        filename = `asset_${id}${extension}`;
-      }
-    } else {
-      filename = `asset_${id}${extension}`;
-    }
-
-    const downloadUrl = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = downloadUrl;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.URL.revokeObjectURL(downloadUrl);
+    await saveResponseAsFile(response, id, title);
 
     console.log(`Asset ${id} downloaded successfully`);
     return true;

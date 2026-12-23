@@ -500,7 +500,7 @@ function ContactSection({ defaultCourse = null, hideCourseSelect = false }) {
               <Phone size={20} />
             </div>
             <p className="text-gray-600">
-              <a href="tel:85225651682" target="_blank" rel="noopener noreferrer">+852 2565 1682</a>
+              +852 2565 1682
             </p>
           </div>
 

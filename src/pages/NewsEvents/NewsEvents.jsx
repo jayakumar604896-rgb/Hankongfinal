@@ -82,7 +82,7 @@ const NewsEvents = () => {
           <div className="text-center">
             <h1 className="text-4xl md:text-5xl font-bold mb-4">News & Events</h1>
             <p className="text-xl text-white max-w-3xl mx-auto">
-              Stay updated with the latest news, announcements, and events from StarTech
+              Stay up to date with the latest news, announcements, and events.
             </p>
           </div>
         </div>
@@ -237,7 +237,7 @@ const NewsEvents = () => {
                       <div className="p-5 lg:p-6 flex flex-col flex-grow">
                         <div className="flex items-center gap-2 text-sm text-gray-500 mb-3">
                           <Calendar className="w-4 h-4 text-[#00786F]" />
-                          <span className="font-medium">{event.date}</span>
+                          <span className="font-medium">{event.formatted_event_date || event.date}</span>
                         </div>
 
                         <h3 className="text-lg lg:text-[22px] font-bold text-[#045859] leading-snug line-clamp-2 min-h-[70px]">
